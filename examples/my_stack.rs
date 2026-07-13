@@ -22,7 +22,7 @@ fn main() -> Result<()> {
     println!("{}", bridge.poll()?);
 
     // --- ADCplate at address 0 -----------------------------------------
-    let mut adc = bridge.adc(0);
+    let mut adc = bridge.adc(0)?;
     println!("ADCplate: {} (FW {})", adc.get_id()?, adc.fw_rev()?);
 
     let v = adc.get_adc(0)?;
@@ -32,7 +32,7 @@ fn main() -> Result<()> {
     println!("ADC all channels: {all:?}");
 
     // --- DAQC2plate at address 1 ----------------------------------------
-    let mut daqc2 = bridge.daqc2(1);
+    let mut daqc2 = bridge.daqc2(1)?;
     println!("DAQC2plate: {} (FW {})", daqc2.get_id()?, daqc2.fw_rev()?);
 
     daqc2.set_dout_bit(0)?; // digital output 0 high

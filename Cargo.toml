@@ -1,6 +1,6 @@
 [package]
 name = "bridgeplate"
-version = "0.1.1"
+version = "0.2.0"
 edition = "2021"
 description = "Rust interface to the Pi-Plates BRIDGEplate USB adapter and attached plates (ADC, DAQC2, RELAY, THERMO, ...)"
 license = "MIT"

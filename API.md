@@ -7,7 +7,7 @@ one handle can be in scope at a time.
 
 ```rust
 let mut bridge = Bridge::open()?;
-let mut adc = bridge.adc(0); // handle borrows `bridge` until it's dropped
+let mut adc = bridge.adc(0)?; // handle borrows `bridge` until it's dropped; errors if addr > 7
 ```
 
 - [Bridge (core)](#bridge-core)
@@ -115,16 +115,18 @@ println!("{}", bridge.poll()?);
 ```
 
 ### Plate handle constructors
-Each borrows `bridge` mutably and takes a stack address (0-7).
+Each borrows `bridge` mutably and takes a stack address, returning
+`Err(Error::InvalidAddress)` if it's outside 0-7 (checked locally, before
+anything is sent to the device).
 ```rust
-let mut adc     = bridge.adc(0);
-let mut current = bridge.current(0);
-let mut daqc    = bridge.daqc(0);
-let mut daqc2   = bridge.daqc2(1);
-let mut digi    = bridge.digi(0);
-let mut relay   = bridge.relay(0);
-let mut relay2  = bridge.relay2(0);
-let mut thermo  = bridge.thermo(0);
+let mut adc     = bridge.adc(0)?;
+let mut current = bridge.current(0)?;
+let mut daqc    = bridge.daqc(0)?;
+let mut daqc2   = bridge.daqc2(1)?;
+let mut digi    = bridge.digi(0)?;
+let mut relay   = bridge.relay(0)?;
+let mut relay2  = bridge.relay2(0)?;
+let mut thermo  = bridge.thermo(0)?;
 ```
 
 ---
@@ -188,7 +190,7 @@ adc.toggle_led()?;
 
 ## ADCplate
 
-`let mut adc = bridge.adc(0);`
+`let mut adc = bridge.adc(0)?;`
 
 ### `get_adc`
 Read one input channel (volts).
@@ -430,7 +432,7 @@ println!("{}", adc.help()?);
 
 ## CURRENTplate
 
-`let mut current = bridge.current(0);`
+`let mut current = bridge.current(0)?;`
 
 ### `get_i`
 Read one current channel.
@@ -454,7 +456,7 @@ println!("{}", current.help()?);
 
 ## DAQCplate
 
-`let mut daqc = bridge.daqc(0);`
+`let mut daqc = bridge.daqc(0)?;`
 
 ### `set_led` / `clr_led` / `toggle_led` / `get_led`
 DAQC addresses LEDs by index (unlike the shared `led_simple` used elsewhere).
@@ -608,7 +610,7 @@ println!("{}", daqc.help()?);
 
 ## DAQC2plate
 
-`let mut daqc2 = bridge.daqc2(1);`
+`let mut daqc2 = bridge.daqc2(1)?;`
 
 ### `reset`
 Reset the plate.
@@ -914,7 +916,7 @@ println!("{}", daqc2.help()?);
 
 ## DIGIplate
 
-`let mut digi = bridge.digi(0);`
+`let mut digi = bridge.digi(0)?;`
 
 ### `set_led` / `clr_led` / `toggle_led`
 Shared LED functions (see [above](#shared-led-functions)).
@@ -977,8 +979,8 @@ let srq = digi.get_srq()?;
 Identical APIs; `RELAY2` is a second, independent command class at the same
 address space.
 ```rust
-let mut relay = bridge.relay(0);
-let mut relay2 = bridge.relay2(0);
+let mut relay = bridge.relay(0)?;
+let mut relay2 = bridge.relay2(0)?;
 ```
 
 ### `set_led` / `clr_led` / `toggle_led`
@@ -1021,7 +1023,7 @@ let state = relay.relay_state()?;
 
 ## THERMOplate
 
-`let mut thermo = bridge.thermo(0);`
+`let mut thermo = bridge.thermo(0)?;`
 
 ### `set_led` / `clr_led` / `toggle_led`
 Shared LED functions (see [above](#shared-led-functions)).

@@ -20,11 +20,11 @@ fn main() -> Result<()> {
     println!("bridge: {}", bridge.id()?);
     println!("{}", bridge.poll()?);              // what's on the stack?
 
-    let mut adc = bridge.adc(0);                 // ADCplate at address 0
+    let mut adc = bridge.adc(0)?;                 // ADCplate at address 0
     let volts = adc.get_adc(0)?;
     let all = adc.get_adc_all()?;                // Vec<f64>
 
-    let mut daqc2 = bridge.daqc2(1);             // DAQC2plate at address 1
+    let mut daqc2 = bridge.daqc2(1)?;             // DAQC2plate at address 1
     daqc2.set_dout_bit(0)?;
     daqc2.set_dac(0, 1.25)?;
     Ok(())
@@ -53,6 +53,17 @@ On Linux, if discovery doesn't see USB metadata on your system, either enable th
 ## Debugging
 
 Set `BRIDGEPLATE_DEBUG=1` to echo every command and response to stderr (same as the C library).
+
+## Error handling
+
+Every fallible call returns `bridgeplate::Result<T>` (`Result<T, bridgeplate::Error>`). `Error` variants:
+
+- `DeviceNotFound` — no BRIDGEplate matched the USB VID/PID during discovery.
+- `Serial` / `Io` — the underlying serial port or transport failed.
+- `EmptyResponse` — the device didn't reply before the read timeout (often a wrong address or plate type).
+- `Parse` — the device replied, but the text didn't parse as the expected type.
+- `Device` — the device replied with an explicit error string (e.g. `ERR ...`) instead of a value.
+- `InvalidAddress` — a stack address outside the supported 0–7 range was passed to a plate handle constructor (e.g. `bridge.adc(8)`), rejected before anything is sent to the device.
 
 ## Testing
 

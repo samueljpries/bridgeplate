@@ -39,6 +39,7 @@ impl TempScale {
 macro_rules! plate_handle {
     ($(#[$meta:meta])* $name:ident, $class:literal) => {
         $(#[$meta])*
+        #[derive(Debug)]
         pub struct $name<'b> {
             pub(crate) bridge: &'b mut crate::Bridge,
             pub(crate) addr: u8,

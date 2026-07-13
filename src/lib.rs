@@ -16,10 +16,10 @@
 //!     let mut bridge = Bridge::open()?;          // find + open by USB VID/PID
 //!     println!("bridge: {}", bridge.id()?);
 //!
-//!     let mut adc = bridge.adc(0);               // ADCplate at address 0
+//!     let mut adc = bridge.adc(0)?;               // ADCplate at address 0
 //!     println!("ch0 = {} V", adc.get_adc(0)?);
 //!
-//!     let mut daqc2 = bridge.daqc2(1);           // DAQC2plate at address 1
+//!     let mut daqc2 = bridge.daqc2(1)?;           // DAQC2plate at address 1
 //!     daqc2.set_dout_bit(0)?;
 //!     daqc2.set_dac(0, 1.25)?;
 //!     Ok(())
@@ -189,6 +189,17 @@ impl Bridge {
         if self.debug {
             eprintln!("[DEBUG] Response: '{response}'");
         }
+
+        if let Some(message) = response.trim_start().strip_prefix("ERR") {
+            if self.debug {
+                eprintln!("[DEBUG] Device reported an error for {command:?}: {response}");
+            }
+            return Err(Error::Device {
+                command: command.to_owned(),
+                message: message.trim().to_owned(),
+            });
+        }
+
         Ok(response)
     }
 
@@ -252,6 +263,9 @@ impl Bridge {
     /// Equivalent to `dispBlock()` in the C library, except the text is
     /// returned instead of printed.
     pub(crate) fn disp_block(&mut self, command: &str) -> Result<String> {
+        if self.debug {
+            eprintln!("[DEBUG] Sending command: {command}");
+        }
         self.port.write_all(command.as_bytes())?;
         self.port.write_all(b"\n")?;
         self.port.flush()?;
@@ -271,6 +285,9 @@ impl Bridge {
                 Err(e) if e.kind() == io::ErrorKind::TimedOut => break,
                 Err(e) => return Err(e.into()),
             }
+        }
+        if self.debug {
+            eprintln!("[DEBUG] Response block: {} bytes", out.len());
         }
         Ok(out)
     }
@@ -318,44 +335,60 @@ impl Bridge {
     // Plate handle constructors
     // ------------------------------------------------------------------
 
+    /// Reject stack addresses outside the 0–7 range every plate supports.
+    fn check_addr(addr: u8) -> Result<()> {
+        if addr > 7 {
+            return Err(Error::InvalidAddress { addr });
+        }
+        Ok(())
+    }
+
     /// Handle to an ADCplate at stack address `addr` (0–7).
-    pub fn adc(&mut self, addr: u8) -> Adc<'_> {
-        Adc { bridge: self, addr }
+    pub fn adc(&mut self, addr: u8) -> Result<Adc<'_>> {
+        Self::check_addr(addr)?;
+        Ok(Adc { bridge: self, addr })
     }
 
     /// Handle to a CURRENTplate at stack address `addr` (0–7).
-    pub fn current(&mut self, addr: u8) -> Current<'_> {
-        Current { bridge: self, addr }
+    pub fn current(&mut self, addr: u8) -> Result<Current<'_>> {
+        Self::check_addr(addr)?;
+        Ok(Current { bridge: self, addr })
     }
 
     /// Handle to a DAQCplate at stack address `addr` (0–7).
-    pub fn daqc(&mut self, addr: u8) -> Daqc<'_> {
-        Daqc { bridge: self, addr }
+    pub fn daqc(&mut self, addr: u8) -> Result<Daqc<'_>> {
+        Self::check_addr(addr)?;
+        Ok(Daqc { bridge: self, addr })
     }
 
     /// Handle to a DAQC2plate at stack address `addr` (0–7).
-    pub fn daqc2(&mut self, addr: u8) -> Daqc2<'_> {
-        Daqc2 { bridge: self, addr }
+    pub fn daqc2(&mut self, addr: u8) -> Result<Daqc2<'_>> {
+        Self::check_addr(addr)?;
+        Ok(Daqc2 { bridge: self, addr })
     }
 
     /// Handle to a DIGIplate at stack address `addr` (0–7).
-    pub fn digi(&mut self, addr: u8) -> Digi<'_> {
-        Digi { bridge: self, addr }
+    pub fn digi(&mut self, addr: u8) -> Result<Digi<'_>> {
+        Self::check_addr(addr)?;
+        Ok(Digi { bridge: self, addr })
     }
 
     /// Handle to a RELAYplate at stack address `addr` (0–7).
-    pub fn relay(&mut self, addr: u8) -> Relay<'_> {
-        Relay { bridge: self, addr }
+    pub fn relay(&mut self, addr: u8) -> Result<Relay<'_>> {
+        Self::check_addr(addr)?;
+        Ok(Relay { bridge: self, addr })
     }
 
     /// Handle to a RELAY2plate at stack address `addr` (0–7).
-    pub fn relay2(&mut self, addr: u8) -> Relay2<'_> {
-        Relay2 { bridge: self, addr }
+    pub fn relay2(&mut self, addr: u8) -> Result<Relay2<'_>> {
+        Self::check_addr(addr)?;
+        Ok(Relay2 { bridge: self, addr })
     }
 
     /// Handle to a THERMOplate at stack address `addr` (0–7).
-    pub fn thermo(&mut self, addr: u8) -> Thermo<'_> {
-        Thermo { bridge: self, addr }
+    pub fn thermo(&mut self, addr: u8) -> Result<Thermo<'_>> {
+        Self::check_addr(addr)?;
+        Ok(Thermo { bridge: self, addr })
     }
 
     // ------------------------------------------------------------------
@@ -521,24 +554,38 @@ mod tests {
     }
 
     #[test]
-    fn garbage_response_is_parse_error() {
+    fn device_error_reply_is_device_error() {
         let (mut b, _tx) = mock_bridge("ERR bad channel\n\n");
         let err = b.cmd_parse::<f64>("ADC.getADC(0, 99)").unwrap_err();
+        assert!(matches!(err, Error::Device { .. }));
+    }
+
+    #[test]
+    fn unparseable_reply_is_parse_error() {
+        let (mut b, _tx) = mock_bridge("not a number\n\n");
+        let err = b.cmd_parse::<f64>("ADC.getADC(0, 0)").unwrap_err();
         assert!(matches!(err, Error::Parse { .. }));
+    }
+
+    #[test]
+    fn out_of_range_address_is_rejected() {
+        let (mut b, _tx) = mock_bridge("");
+        let err = b.adc(8).unwrap_err();
+        assert!(matches!(err, Error::InvalidAddress { addr: 8 }));
     }
 
     #[test]
     fn daqc2_set_dac_formats_two_decimals() {
         let (mut b, tx) = mock_bridge("ok\n\n");
-        b.daqc2(1).set_dac(0, 3.3).unwrap();
+        b.daqc2(1).unwrap().set_dac(0, 3.3).unwrap();
         assert_eq!(sent(&tx), "DAQC2.setDAC(1, 0, 3.30)\n");
     }
 
     #[test]
     fn adc_read_single_optional_rate() {
         let (mut b, tx) = mock_bridge("1.5\n2.5\n");
-        let v1 = b.adc(0).read_single(2, None).unwrap();
-        let v2 = b.adc(0).read_single(2, Some(1000)).unwrap();
+        let v1 = b.adc(0).unwrap().read_single(2, None).unwrap();
+        let v2 = b.adc(0).unwrap().read_single(2, Some(1000)).unwrap();
         assert_eq!((v1, v2), (1.5, 2.5));
         assert_eq!(
             sent(&tx),
@@ -550,7 +597,7 @@ mod tests {
     fn thermo_temp_scale_matches_c_encoding() {
         // The C library sends (int)'c' == 99, (int)'f' == 102, (int)'k' == 107.
         let (mut b, tx) = mock_bridge("21.5\n\n");
-        let t = b.thermo(2).get_temp(1, TempScale::Celsius).unwrap();
+        let t = b.thermo(2).unwrap().get_temp(1, TempScale::Celsius).unwrap();
         assert!((t - 21.5).abs() < 1e-9);
         assert_eq!(sent(&tx), "THERMO.getTEMP(2, 1, 99)\n");
     }

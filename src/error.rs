@@ -30,6 +30,23 @@ pub enum Error {
         /// The command that was sent.
         command: String,
     },
+
+    /// The device replied with an explicit error string (e.g. `ERR ...`)
+    /// instead of the expected value.
+    #[error("device reported an error for command {command:?}: {message}")]
+    Device {
+        /// The command that was sent.
+        command: String,
+        /// The error text the device sent back.
+        message: String,
+    },
+
+    /// A stack address outside the supported 0–7 range was used.
+    #[error("stack address {addr} is out of range (must be 0-7)")]
+    InvalidAddress {
+        /// The out-of-range address that was requested.
+        addr: u8,
+    },
 }
 
 /// Convenience alias used throughout the crate.
