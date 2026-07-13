@@ -1,0 +1,20 @@
+[package]
+name = "bridgeplate"
+version = "0.1.1"
+edition = "2021"
+description = "Rust interface to the Pi-Plates BRIDGEplate USB adapter and attached plates (ADC, DAQC2, RELAY, THERMO, ...)"
+license = "MIT"
+readme = "README.md"
+keywords = ["pi-plates", "daq", "serial", "iot", "raspberry-pi"]
+categories = ["hardware-support", "embedded"]
+
+[dependencies]
+serialport = { version = "4", default-features = false }
+thiserror = "2"
+
+[features]
+default = []
+# Enable libudev-based port enumeration on Linux (requires libudev-dev).
+# Without it, discovery still works on most systems via sysfs; you can also
+# set BRIDGEPLATE_PORT or use Bridge::open_path() to skip discovery entirely.
+libudev = ["serialport/libudev"]
